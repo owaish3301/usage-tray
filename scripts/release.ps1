@@ -1,8 +1,9 @@
-# Builds the app and publishes a GitHub release that installed copies auto-update to.
+﻿# Builds the app and publishes a GitHub release that installed copies auto-update to.
 # Usage: .\scripts\release.ps1            (uses the version in Cargo.toml)
 #        .\scripts\release.ps1 -Notes "What changed"
 param([string]$Notes = "")
-$ErrorActionPreference = "Stop"
+# Native tools write progress to stderr; rely on exit codes instead of stopping on it.
+$ErrorActionPreference = "Continue"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
 $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
@@ -24,3 +25,4 @@ if (-not $Notes) { $Notes = "Usage Tray $version" }
 gh release create $tag $exe $sums --title "Usage Tray $version" --notes $Notes
 if ($LASTEXITCODE -ne 0) { throw "release failed" }
 Write-Host "Published $tag ($exeName, sha256 $hash)"
+
