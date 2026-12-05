@@ -83,7 +83,13 @@ It pauses while your PC is locked.
 
 Windows Settings → Apps → Installed apps → **Usage Tray** → Uninstall.
 
-This removes the app, its Start menu entry, its settings and the start-with-Windows entry.
+This removes the app, its Start menu entry, its settings, its log and the start-with-Windows entry.
+
+## Troubleshooting
+
+Installs, updates, uninstalls and app starts are logged to `%LOCALAPPDATA%\UsageTray\log.txt`
+(kept under 256 KB). It sits outside the install folder, so it survives if that folder goes
+missing.
 
 ## Build from source
 
@@ -111,17 +117,28 @@ cargo build --release
 | `src/icon.rs` | Tray icon and app icon rendering |
 | `src/install.rs` | Install, update in place, uninstall |
 | `src/update.rs` | Automatic updates from GitHub Releases |
+| `src/log.rs` | Install and update log |
 | `src/win.rs` | Win32 helpers (registry, single instance, windows) |
 | `ui/app.slint` | Panel, Settings and Setup windows |
 
 ## Publishing a release
 
-1. Bump `version` in `Cargo.toml` and build: `cargo build --release`.
-2. Copy `target/release/usage-tray.exe` to `UsageTray-<version>.exe`.
-3. Write `SHA256SUMS.txt` containing `<sha256>  UsageTray-<version>.exe`.
-4. `gh release create v<version> UsageTray-<version>.exe SHA256SUMS.txt`
+1. Bump `version` in `Cargo.toml` and write the notes in `release-notes/v<version>.md`.
+2. Commit, then push a matching tag:
 
-Installed copies pick it up within 6 hours. Both files must be attached, or the updater
+   ```
+   git tag v<version>
+   git push origin v<version>
+   ```
+
+GitHub Actions (`.github/workflows/release.yml`) tests, builds and publishes the release with
+`UsageTray-<version>.exe` and `SHA256SUMS.txt`. It stops if the tag doesn't match `Cargo.toml`.
+Without a notes file it uses GitHub's generated notes. Running the workflow by hand from the
+Actions tab only builds and uploads the files as an artifact, without releasing.
+
+To publish from your own machine instead: `.\scripts\release.ps1` (optionally `-NotesFile path`).
+
+Installed copies pick a release up within 6 hours. Both files must be attached, or the updater
 skips the release.
 
 ## Known limitations
