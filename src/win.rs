@@ -1,10 +1,13 @@
 //! Small Win32 helpers.
 
 use windows_sys::Win32::Foundation::{HWND, RECT};
-use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, DESKTOP_SWITCHDESKTOP, OpenInputDesktop};
+use windows_sys::Win32::System::StationsAndDesktops::{
+    CloseDesktop, DESKTOP_SWITCHDESKTOP, OpenInputDesktop,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW, SPI_GETWORKAREA, SW_HIDE, SW_SHOWNOACTIVATE,
-    SetForegroundWindow, SetWindowLongPtrW, ShowWindow, SystemParametersInfoW, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW, SPI_GETWORKAREA, SW_HIDE,
+    SW_SHOWNOACTIVATE, SetForegroundWindow, SetWindowLongPtrW, ShowWindow, SystemParametersInfoW,
+    WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
 pub fn hwnd(w: &slint::Window) -> Option<HWND> {
@@ -40,7 +43,12 @@ pub fn is_foreground(h: HWND) -> bool {
 
 /// (left, top, right, bottom) of the primary monitor's work area, in physical pixels.
 pub fn work_area() -> (i32, i32, i32, i32) {
-    let mut r = RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
+    let mut r = RECT {
+        left: 0,
+        top: 0,
+        right: 1920,
+        bottom: 1080,
+    };
     unsafe {
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut r as *mut RECT as *mut _, 0);
     }
@@ -54,7 +62,9 @@ pub fn work_area() -> (i32, i32, i32, i32) {
 pub fn promote_tray_icon() -> bool {
     use windows_sys::Win32::System::Registry::*;
     let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-    let Ok(exe) = std::env::current_exe() else { return false };
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
     let exe = exe.to_string_lossy().to_lowercase();
     unsafe {
         let mut root: HKEY = std::ptr::null_mut();
@@ -67,8 +77,16 @@ pub fn promote_tray_icon() -> bool {
         loop {
             let mut name = [0u16; 64];
             let mut len = name.len() as u32;
-            let rc = RegEnumKeyExW(root, i, name.as_mut_ptr(), &mut len, std::ptr::null(),
-                std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+            let rc = RegEnumKeyExW(
+                root,
+                i,
+                name.as_mut_ptr(),
+                &mut len,
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            );
             if rc != 0 {
                 break;
             }
@@ -79,18 +97,39 @@ pub fn promote_tray_icon() -> bool {
             }
             let mut buf = [0u16; 1024];
             let mut sz = (buf.len() * 2) as u32;
-            let ok = RegGetValueW(key, std::ptr::null(), wide("ExecutablePath").as_ptr(), RRF_RT_REG_SZ,
-                std::ptr::null_mut(), buf.as_mut_ptr() as *mut _, &mut sz) == 0;
+            let ok = RegGetValueW(
+                key,
+                std::ptr::null(),
+                wide("ExecutablePath").as_ptr(),
+                RRF_RT_REG_SZ,
+                std::ptr::null_mut(),
+                buf.as_mut_ptr() as *mut _,
+                &mut sz,
+            ) == 0;
             if ok {
                 let n = buf.iter().position(|&c| c == 0).unwrap_or(0);
                 if String::from_utf16_lossy(&buf[..n]).to_lowercase() == exe {
                     found = true;
                     let name_v = wide("IsPromoted");
-                    let exists = RegGetValueW(key, std::ptr::null(), name_v.as_ptr(), RRF_RT_REG_DWORD,
-                        std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) == 0;
+                    let exists = RegGetValueW(
+                        key,
+                        std::ptr::null(),
+                        name_v.as_ptr(),
+                        RRF_RT_REG_DWORD,
+                        std::ptr::null_mut(),
+                        std::ptr::null_mut(),
+                        std::ptr::null_mut(),
+                    ) == 0;
                     if !exists {
                         let one: u32 = 1;
-                        RegSetValueExW(key, name_v.as_ptr(), 0, REG_DWORD, &one as *const u32 as *const u8, 4);
+                        RegSetValueExW(
+                            key,
+                            name_v.as_ptr(),
+                            0,
+                            REG_DWORD,
+                            &one as *const u32 as *const u8,
+                            4,
+                        );
                     }
                 }
             }
@@ -152,8 +191,15 @@ fn w(s: &str) -> Vec<u16> {
 pub fn autostart_enabled() -> bool {
     use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
     unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, w(RUN_KEY).as_ptr(), w(RUN_NAME).as_ptr(), RRF_RT_REG_SZ,
-            std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) == 0
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w(RUN_KEY).as_ptr(),
+            w(RUN_NAME).as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        ) == 0
     }
 }
 
@@ -161,13 +207,27 @@ pub fn set_autostart(on: bool) {
     use windows_sys::Win32::System::Registry::*;
     unsafe {
         let mut key: HKEY = std::ptr::null_mut();
-        if RegOpenKeyExW(HKEY_CURRENT_USER, w(RUN_KEY).as_ptr(), 0, KEY_SET_VALUE, &mut key) != 0 {
+        if RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            w(RUN_KEY).as_ptr(),
+            0,
+            KEY_SET_VALUE,
+            &mut key,
+        ) != 0
+        {
             return;
         }
         if on {
             if let Ok(exe) = std::env::current_exe() {
                 let val = w(&format!("\"{}\"", exe.display()));
-                RegSetValueExW(key, w(RUN_NAME).as_ptr(), 0, REG_SZ, val.as_ptr() as *const u8, (val.len() * 2) as u32);
+                RegSetValueExW(
+                    key,
+                    w(RUN_NAME).as_ptr(),
+                    0,
+                    REG_SZ,
+                    val.as_ptr() as *const u8,
+                    (val.len() * 2) as u32,
+                );
             }
         } else {
             RegDeleteValueW(key, w(RUN_NAME).as_ptr());
@@ -211,16 +271,17 @@ pub fn listen_open_settings(on_signal: impl Fn() + Send + 'static) {
     if h == 0 {
         return;
     }
-    std::thread::spawn(move || loop {
-        unsafe {
-            if WaitForSingleObject(h as _, INFINITE) != 0 {
-                return;
+    std::thread::spawn(move || {
+        loop {
+            unsafe {
+                if WaitForSingleObject(h as _, INFINITE) != 0 {
+                    return;
+                }
             }
+            on_signal();
         }
-        on_signal();
     });
 }
-
 
 // ---------- registry helpers (HKCU) ----------
 
@@ -241,8 +302,17 @@ fn reg_create(path: &str) -> Option<windows_sys::Win32::System::Registry::HKEY> 
     use windows_sys::Win32::System::Registry::*;
     unsafe {
         let mut key: HKEY = std::ptr::null_mut();
-        let rc = RegCreateKeyExW(HKEY_CURRENT_USER, w(path).as_ptr(), 0, std::ptr::null(), 0,
-            KEY_SET_VALUE, std::ptr::null(), &mut key, std::ptr::null_mut());
+        let rc = RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            w(path).as_ptr(),
+            0,
+            std::ptr::null(),
+            0,
+            KEY_SET_VALUE,
+            std::ptr::null(),
+            &mut key,
+            std::ptr::null_mut(),
+        );
         if rc == 0 { Some(key) } else { None }
     }
 }
@@ -252,7 +322,14 @@ pub fn reg_set_sz(path: &str, name: &str, value: &str) {
     let Some(key) = reg_create(path) else { return };
     let v = w(value);
     unsafe {
-        RegSetValueExW(key, w(name).as_ptr(), 0, REG_SZ, v.as_ptr() as *const u8, (v.len() * 2) as u32);
+        RegSetValueExW(
+            key,
+            w(name).as_ptr(),
+            0,
+            REG_SZ,
+            v.as_ptr() as *const u8,
+            (v.len() * 2) as u32,
+        );
         RegCloseKey(key);
     }
 }
@@ -261,7 +338,14 @@ pub fn reg_set_dword(path: &str, name: &str, value: u32) {
     use windows_sys::Win32::System::Registry::*;
     let Some(key) = reg_create(path) else { return };
     unsafe {
-        RegSetValueExW(key, w(name).as_ptr(), 0, REG_DWORD, &value as *const u32 as *const u8, 4);
+        RegSetValueExW(
+            key,
+            w(name).as_ptr(),
+            0,
+            REG_DWORD,
+            &value as *const u32 as *const u8,
+            4,
+        );
         RegCloseKey(key);
     }
 }
@@ -281,7 +365,14 @@ pub fn set_autostart_path(on: bool, exe: &std::path::Path) {
         use windows_sys::Win32::System::Registry::*;
         unsafe {
             let mut key: HKEY = std::ptr::null_mut();
-            if RegOpenKeyExW(HKEY_CURRENT_USER, w(RUN_KEY).as_ptr(), 0, KEY_SET_VALUE, &mut key) == 0 {
+            if RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                w(RUN_KEY).as_ptr(),
+                0,
+                KEY_SET_VALUE,
+                &mut key,
+            ) == 0
+            {
                 RegDeleteValueW(key, w(RUN_NAME).as_ptr());
                 RegCloseKey(key);
             }
@@ -347,14 +438,69 @@ pub fn set_app_id(id: &str) {
 
 /// Yes/No question box. Returns true for Yes.
 pub fn ask(title: &str, text: &str) -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONQUESTION, MB_YESNO, MessageBoxW};
-    unsafe { MessageBoxW(std::ptr::null_mut(), w(text).as_ptr(), w(title).as_ptr(), MB_YESNO | MB_ICONQUESTION) == IDYES }
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IDYES, MB_ICONQUESTION, MB_YESNO, MessageBoxW,
+    };
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            w(text).as_ptr(),
+            w(title).as_ptr(),
+            MB_YESNO | MB_ICONQUESTION,
+        ) == IDYES
+    }
 }
 
 pub fn info(title: &str, text: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_OK, MessageBoxW};
     unsafe {
-        MessageBoxW(std::ptr::null_mut(), w(text).as_ptr(), w(title).as_ptr(), MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(
+            std::ptr::null_mut(),
+            w(text).as_ptr(),
+            w(title).as_ptr(),
+            MB_OK | MB_ICONINFORMATION,
+        );
     }
 }
 
+/// Seconds to add to UTC to get local time (includes daylight saving).
+pub fn local_offset_secs() -> i64 {
+    use windows_sys::Win32::Foundation::SYSTEMTIME;
+    use windows_sys::Win32::System::SystemInformation::{GetLocalTime, GetSystemTime};
+    fn secs(t: &SYSTEMTIME) -> i64 {
+        let (y, m, d) = (t.wYear as i64, t.wMonth as i64, t.wDay as i64);
+        let y2 = if m <= 2 { y - 1 } else { y };
+        let era = (if y2 >= 0 { y2 } else { y2 - 399 }) / 400;
+        let yoe = y2 - era * 400;
+        let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+        let days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+        days * 86400 + t.wHour as i64 * 3600 + t.wMinute as i64 * 60 + t.wSecond as i64
+    }
+    unsafe {
+        let mut l: SYSTEMTIME = std::mem::zeroed();
+        let mut u: SYSTEMTIME = std::mem::zeroed();
+        GetLocalTime(&mut l);
+        GetSystemTime(&mut u);
+        // round to the nearest 15 minutes to absorb the tiny gap between the two calls
+        let diff = secs(&l) - secs(&u);
+        ((diff as f64 / 900.0).round() as i64) * 900
+    }
+}
+
+/// Windows 11 rounded corners and a subtle border for our borderless panel.
+pub fn round_corners(h: HWND) {
+    use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWA_BORDER_COLOR: u32 = 34;
+    const DWMWCP_ROUND: u32 = 2;
+    let border: u32 = 0x003a3a3a; // COLORREF 0x00BBGGRR
+    unsafe {
+        DwmSetWindowAttribute(
+            h,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &DWMWCP_ROUND as *const u32 as *const _,
+            4,
+        );
+        DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, &border as *const u32 as *const _, 4);
+    }
+}

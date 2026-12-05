@@ -23,7 +23,11 @@ fn parse_ver(s: &str) -> Option<(u32, u32, u32)> {
     let s = s.trim().trim_start_matches(['v', 'V']);
     let core = s.split(['-', '+']).next()?;
     let mut it = core.split('.').map(|p| p.parse::<u32>().ok());
-    Some((it.next()??, it.next().flatten().unwrap_or(0), it.next().flatten().unwrap_or(0)))
+    Some((
+        it.next()??,
+        it.next().flatten().unwrap_or(0),
+        it.next().flatten().unwrap_or(0),
+    ))
 }
 
 pub fn is_newer(candidate: &str, current: &str) -> bool {
@@ -48,8 +52,11 @@ fn get(url: &str) -> Result<minreq::Response, String> {
 
 /// Returns the latest release if it is newer than this build.
 pub fn check() -> Result<Option<Release>, String> {
-    let r = get(&format!("https://api.github.com/repos/{REPO}/releases/latest"))?;
-    let v: serde_json::Value = serde_json::from_str(r.as_str().unwrap_or("")).map_err(|_| "Bad response from GitHub.")?;
+    let r = get(&format!(
+        "https://api.github.com/repos/{REPO}/releases/latest"
+    ))?;
+    let v: serde_json::Value =
+        serde_json::from_str(r.as_str().unwrap_or("")).map_err(|_| "Bad response from GitHub.")?;
     let tag = v["tag_name"].as_str().unwrap_or("");
     if !is_newer(tag, VERSION) {
         return Ok(None);
@@ -66,7 +73,12 @@ pub fn check() -> Result<Option<Release>, String> {
         .ok_or("The latest release has no app download.")?;
     let (_, sums_url) = find(&|n| n.eq_ignore_ascii_case("SHA256SUMS.txt"))
         .ok_or("The latest release has no checksum file.")?;
-    Ok(Some(Release { version: tag.trim_start_matches('v').to_string(), exe_name, exe_url, sums_url }))
+    Ok(Some(Release {
+        version: tag.trim_start_matches('v').to_string(),
+        exe_name,
+        exe_url,
+        sums_url,
+    }))
 }
 
 /// Downloads the release and verifies its checksum. Returns the path of the verified exe.
@@ -85,7 +97,10 @@ pub fn download(rel: &Release) -> Result<PathBuf, String> {
 
     let bin = get(&rel.exe_url)?;
     let bytes = bin.as_bytes();
-    let actual: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
+    let actual: String = Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     if actual != expected {
         return Err("Downloaded update failed verification and was discarded.".into());
     }

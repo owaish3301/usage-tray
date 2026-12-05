@@ -26,37 +26,135 @@ component TextBtn inherits Rectangle {
     ta := TouchArea { clicked => { root.clicked(); } }
 }
 
-component Meter inherits Rectangle {
+// ---------------- Usage panel ----------------
+
+component IconBtn inherits Rectangle {
+    in property <string> icon;   // SVG path data in a 24x24 box
+    in property <bool> dim;
+    callback clicked;
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    background: ta.pressed ? #ffffff1f : (ta.has-hover ? #ffffff12 : transparent);
+    animate background { duration: 100ms; }
+    Path {
+        x: 7px;
+        y: 7px;
+        width: 16px;
+        height: 16px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon;
+        stroke: root.dim ? #5f5f5f : (ta.has-hover ? #f3f3f3 : #a8a8a8);
+        stroke-width: 1.8px;
+        stroke-line-cap: round;
+        fill: transparent;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Ring inherits Rectangle {
+    in property <float> pct;
+    in property <length> size: 104px;
+    in property <length> thickness: 9px;
+    width: root.size;
+    height: root.size;
+    property <float> shown: clamp(root.pct, 0, 100) / 100;
+    animate shown { duration: 650ms; easing: ease-out; }
+    property <float> p: min(root.shown, 0.9995);
+    property <angle> a: root.p * 360deg;
+    property <float> r: 50 - (root.thickness / root.size) * 50 - 1;
+
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: #ffffff12;
+        stroke-width: root.thickness;
+        fill: transparent;
+        MoveTo { x: 50; y: 50 - root.r; }
+        ArcTo { x: 50; y: 50 + root.r; radius-x: root.r; radius-y: root.r; sweep: true; }
+        ArcTo { x: 50; y: 50 - root.r; radius-x: root.r; radius-y: root.r; sweep: true; }
+    }
+    if root.p > 0.004: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: Theme.col(root.pct);
+        stroke-width: root.thickness;
+        stroke-line-cap: round;
+        fill: transparent;
+        MoveTo { x: 50; y: 50 - root.r; }
+        ArcTo {
+            x: 50 + root.r * sin(root.a);
+            y: 50 - root.r * cos(root.a);
+            radius-x: root.r;
+            radius-y: root.r;
+            large-arc: root.p > 0.5;
+            sweep: true;
+        }
+    }
+}
+
+component GaugeCard inherits Rectangle {
     in property <string> label;
     in property <float> pct;
-    in property <string> reset;
-    background: #2b2b2b;
-    border-radius: 8px;
-    height: 84px;
+    in property <bool> known;
+    in property <string> reset-in;
+    in property <string> reset-at;
+    background: #ffffff07;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: #ffffff0d;
     VerticalLayout {
-        padding: 12px;
-        spacing: 6px;
+        padding-top: 14px;
+        padding-bottom: 12px;
+        spacing: 10px;
         HorizontalLayout {
-            Text { text: root.label; color: #a8a8a8; font-size: 12px; vertical-alignment: center; }
-            Text {
-                text: round(root.pct) + "%";
-                font-size: 22px; font-weight: 600; color: #f3f3f3;
-                horizontal-alignment: right; vertical-alignment: center;
-            }
-        }
-        Rectangle {
-            height: 6px;
-            border-radius: 3px;
-            background: #3a3a3a;
+            alignment: center;
             Rectangle {
-                x: 0;
-                width: parent.width * clamp(root.pct, 0, 100) / 100;
-                height: parent.height;
-                border-radius: 3px;
-                background: Theme.col(root.pct);
+                width: 104px;
+                height: 104px;
+                Ring { pct: root.known ? root.pct : 0; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: -2px;
+                    HorizontalLayout {
+                        alignment: center;
+                        Text {
+                            text: root.known ? round(root.pct) : "–";
+                            font-size: 30px;
+                            font-weight: 700;
+                            color: #f5f5f5;
+                        }
+                        if root.known: VerticalLayout {
+                            padding-top: 7px;
+                            Text { text: "%"; font-size: 14px; font-weight: 600; color: #9a9a9a; }
+                            Rectangle { }
+                        }
+                    }
+                    Text { text: "used"; font-size: 10px; color: #7d7d7d; horizontal-alignment: center; }
+                }
             }
         }
-        Text { text: root.reset; color: #a8a8a8; font-size: 11px; }
+        VerticalLayout {
+            spacing: 2px;
+            Text { text: root.label; font-size: 12px; font-weight: 600; color: #e6e6e6; horizontal-alignment: center; }
+            Text {
+                text: root.reset-in == "" ? " " : "Resets in " + root.reset-in;
+                font-size: 11px;
+                color: #9a9a9a;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: root.reset-at == "" ? " " : root.reset-at;
+                font-size: 11px;
+                color: #6f6f6f;
+                horizontal-alignment: center;
+            }
+        }
     }
 }
 
@@ -64,78 +162,149 @@ export component Flyout inherits Window {
     no-frame: true;
     always-on-top: true;
     title: "Claude usage";
-    width: 340px;
-    height: 326px;
-    background: #202020;
+    width: 360px;
+    height: 356px;
+    background: #1c1c1c;
 
     in property <float> five;
     in property <float> week;
+    in property <bool> known;
     in property <string> five-reset;
     in property <string> week-reset;
+    in property <string> five-at;
+    in property <string> week-at;
     in property <string> plan;
     in property <string> updated;
     in property <string> message;
-    in property <bool> message-is-error;
+    // 0 = neutral info, 1 = warning, 2 = error
+    in property <int> message-kind;
+    in property <bool> loading;
+    in property <bool> open: true;
     callback refresh();
     callback quit();
     callback open-settings();
 
-    Rectangle { border-width: 1px; border-color: #3a3a3a; }
+    Rectangle {
+        background: @linear-gradient(180deg, #232323 0%, #1b1b1b 100%);
+    }
 
-    VerticalLayout {
-        padding: 16px;
-        spacing: 8px;
-        HorizontalLayout {
-            height: 28px;
-            spacing: 6px;
-            Text {
-                text: "Claude Code usage";
-                font-size: 14px; font-weight: 600; color: #f3f3f3;
-                vertical-alignment: center;
-                horizontal-stretch: 0;
-            }
-            if root.plan != "": VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    width: pt.preferred-width + 12px;
-                    height: 18px;
-                    border-radius: 4px;
-                    border-width: 1px;
-                    border-color: #3a3a3a;
-                    pt := Text { text: root.plan; font-size: 11px; color: #a8a8a8; horizontal-alignment: center; vertical-alignment: center; }
+    content := Rectangle {
+        opacity: root.open ? 1 : 0;
+        y: root.open ? 0px : 10px;
+        animate opacity { duration: 160ms; easing: ease-out; }
+        animate y { duration: 200ms; easing: ease-out; }
+
+        VerticalLayout {
+            padding: 16px;
+            padding-bottom: 12px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                height: 30px;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.col(max(root.five, root.week)); }
+                }
+                Text {
+                    text: "Claude usage";
+                    font-size: 15px;
+                    font-weight: 600;
+                    color: #f3f3f3;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                }
+                if root.plan != "": VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: pt.preferred-width + 14px;
+                        height: 20px;
+                        border-radius: 10px;
+                        background: #ffffff0f;
+                        pt := Text { text: root.plan; font-size: 11px; font-weight: 600; color: #bdbdbd; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                IconBtn {
+                    icon: "M20 12a8 8 0 1 1-2.34-5.66 M20 4v5h-5";
+                    dim: root.loading;
+                    clicked => { root.refresh(); }
                 }
             }
-            Rectangle { horizontal-stretch: 1; }
-            TextBtn { label: "Refresh"; clicked => { root.refresh(); } }
-        }
-        Meter { label: "5-hour window"; pct: root.five; reset: root.five-reset; }
-        Meter { label: "Weekly limit"; pct: root.week; reset: root.week-reset; }
-        Rectangle {
-            height: 44px;
-            border-radius: 8px;
-            visible: root.message != "";
-            background: root.message-is-error ? #ef5f5f1a : #f0b4291a;
-            border-width: 1px;
-            border-color: root.message-is-error ? #ef5f5f55 : #f0b42955;
-            Text {
-                x: 10px;
-                width: parent.width - 20px;
-                height: parent.height;
-                text: root.message;
-                wrap: word-wrap;
-                vertical-alignment: center;
-                font-size: 12px;
-                color: root.message-is-error ? #f4a3a3 : #f6d07a;
+
+            HorizontalLayout {
+                spacing: 10px;
+                GaugeCard {
+                    label: "5-hour window";
+                    pct: root.five;
+                    known: root.known;
+                    reset-in: root.five-reset;
+                    reset-at: root.five-at;
+                }
+                GaugeCard {
+                    label: "Weekly limit";
+                    pct: root.week;
+                    known: root.known;
+                    reset-in: root.week-reset;
+                    reset-at: root.week-at;
+                }
+            }
+
+            Rectangle {
+                height: 40px;
+                border-radius: 8px;
+                background: root.message-kind == 2 ? #ef5f5f1a : (root.message-kind == 1 ? #f0b4291a : #ffffff07);
+                border-width: 1px;
+                border-color: root.message-kind == 2 ? #ef5f5f40 : (root.message-kind == 1 ? #f0b42940 : #ffffff0d);
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 9px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 6px;
+                            height: 6px;
+                            border-radius: 3px;
+                            background: root.message-kind == 2 ? #ef5f5f : (root.message-kind == 1 ? #f0b429 : #6f6f6f);
+                        }
+                    }
+                    Text {
+                        text: root.message;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                        font-size: 12px;
+                        color: root.message-kind == 2 ? #f4a3a3 : (root.message-kind == 1 ? #f6d07a : #b0b0b0);
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                height: 30px;
+                spacing: 2px;
+                Text {
+                    text: root.updated;
+                    font-size: 11px;
+                    color: #7d7d7d;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                IconBtn {
+                    // sliders
+                    icon: "M4 6h9 M17 6h3 M4 12h3 M11 12h9 M4 18h11 M19 18h1 M15 4v4 M9 10v4 M17 16v4";
+                    clicked => { root.open-settings(); }
+                }
+                IconBtn {
+                    // power
+                    icon: "M12 3v8 M6.4 6.6a8 8 0 1 0 11.2 0";
+                    clicked => { root.quit(); }
+                }
             }
         }
-        HorizontalLayout {
-            height: 24px;
-            Text { text: root.updated; font-size: 11px; color: #a8a8a8; vertical-alignment: center; horizontal-stretch: 0; }
-            Rectangle { horizontal-stretch: 1; }
-            TextBtn { label: "Settings"; clicked => { root.open-settings(); } }
-            TextBtn { label: "Quit"; clicked => { root.quit(); } }
-        }
     }
+
+    // hairline border on top of everything
+    Rectangle { border-width: 1px; border-color: #3a3a3a; }
 }
 
 // ---------------- Settings window ----------------

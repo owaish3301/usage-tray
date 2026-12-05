@@ -2,7 +2,9 @@
 
 slint::include_modules!();
 
-use slint::{ComponentHandle, Image, PhysicalPosition, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
+use slint::{
+    ComponentHandle, Image, PhysicalPosition, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode,
+};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -78,14 +80,20 @@ impl Default for Settings {
 
 impl Settings {
     fn path() -> PathBuf {
-        PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join("usage-tray").join("settings.txt")
+        PathBuf::from(std::env::var("APPDATA").unwrap_or_default())
+            .join("usage-tray")
+            .join("settings.txt")
     }
 
     fn load() -> Self {
         let mut s = Settings::default();
-        let Ok(txt) = std::fs::read_to_string(Self::path()) else { return s };
+        let Ok(txt) = std::fs::read_to_string(Self::path()) else {
+            return s;
+        };
         for line in txt.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
+            let Some((k, v)) = line.split_once('=') else {
+                continue;
+            };
             let b = v == "1";
             match k {
                 "style" => s.style = v.parse().unwrap_or(0).min(2),
@@ -112,14 +120,29 @@ impl Settings {
         let b = |x: bool| x as u8;
         let txt = format!(
             "style={}\ntrack={}\npalette={}\nwarn={}\ncrit={}\nn50={}\nn75={}\nn90={}\nnreset={}\nanimate={}\ninterval={}\nauto_update={}\n",
-            self.style, self.track, self.palette, self.warn, self.crit,
-            b(self.n50), b(self.n75), b(self.n90), b(self.nreset), b(self.animate), self.interval, b(self.auto_update)
+            self.style,
+            self.track,
+            self.palette,
+            self.warn,
+            self.crit,
+            b(self.n50),
+            b(self.n75),
+            b(self.n90),
+            b(self.nreset),
+            b(self.animate),
+            self.interval,
+            b(self.auto_update)
         );
         let _ = std::fs::write(p, txt);
     }
 
     fn look(&self) -> icon::Look {
-        icon::Look { style: self.style, palette: self.palette, warn: self.warn, crit: self.crit }
+        icon::Look {
+            style: self.style,
+            palette: self.palette,
+            warn: self.warn,
+            crit: self.crit,
+        }
     }
 
     fn safety_gap(&self) -> Duration {
@@ -150,6 +173,7 @@ struct App {
     update_status: String,
     update_busy: bool,
     update_ready: Option<PathBuf>,
+    samples: Vec<(Instant, f32)>,
     _watcher: Option<notify::RecommendedWatcher>,
     icon_pct: Option<f32>,
     icon_light: bool,
@@ -170,7 +194,10 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 // ---------- time helpers ----------
 
 fn now_s() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
@@ -221,7 +248,9 @@ fn home() -> PathBuf {
 
 fn fetch() -> FetchResult {
     let Ok(raw) = std::fs::read_to_string(home().join(".claude").join(".credentials.json")) else {
-        return FetchResult::Err("Claude Code sign-in not found. Sign in to Claude Code first.".into());
+        return FetchResult::Err(
+            "Claude Code sign-in not found. Sign in to Claude Code first.".into(),
+        );
     };
     let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) else {
         return FetchResult::Err("Couldn't read Claude Code credentials.".into());
@@ -235,7 +264,10 @@ fn fetch() -> FetchResult {
             return FetchResult::Expired;
         }
     }
-    let plan = o["subscriptionType"].as_str().map(capitalize).unwrap_or_default();
+    let plan = o["subscriptionType"]
+        .as_str()
+        .map(capitalize)
+        .unwrap_or_default();
 
     let resp = minreq::get("https://api.anthropic.com/api/oauth/usage")
         .with_header("Authorization", format!("Bearer {token}"))
@@ -263,12 +295,20 @@ fn fetch() -> FetchResult {
     };
     let (five, five_reset) = get("five_hour");
     let (week, week_reset) = get("seven_day");
-    FetchResult::Ok(Usage { five, five_reset, week, week_reset, plan })
+    FetchResult::Ok(Usage {
+        five,
+        five_reset,
+        week,
+        week_reset,
+        plan,
+    })
 }
 
 fn capitalize(s: &str) -> String {
     let mut c = s.chars();
-    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 fn start_fetch(a: &mut App) {
@@ -291,7 +331,11 @@ fn on_result(r: FetchResult) {
             FetchResult::Ok(u) => {
                 let s = &a.settings;
                 let enabled = [(90u8, s.n90), (75, s.n75), (50, s.n50)];
-                let lvl = enabled.iter().find(|(t, on)| *on && u.five >= *t as f32).map(|x| x.0).unwrap_or(0);
+                let lvl = enabled
+                    .iter()
+                    .find(|(t, on)| *on && u.five >= *t as f32)
+                    .map(|x| x.0)
+                    .unwrap_or(0);
                 if lvl > a.notified && a.had_first {
                     toast(
                         &format!("{lvl}% of your 5-hour window used"),
@@ -301,12 +345,16 @@ fn on_result(r: FetchResult) {
                 if s.nreset {
                     if let Some(prev) = &a.usage {
                         if prev.five >= 20.0 && u.five + 15.0 < prev.five {
-                            toast("Your 5-hour window has reset", &format!("You're back to {:.0}%.", u.five));
+                            toast(
+                                "Your 5-hour window has reset",
+                                &format!("You're back to {:.0}%.", u.five),
+                            );
                         }
                     }
                 }
                 a.notified = lvl;
                 a.had_first = true;
+                record_sample(a, u.five);
                 a.usage = Some(u);
                 a.last_ok = Some(Instant::now());
                 a.message.clear();
@@ -327,7 +375,10 @@ fn on_result(r: FetchResult) {
 
 fn toast(title: &str, body: &str) {
     use tauri_winrt_notification::Toast;
-    let _ = Toast::new(install::toast_app_id()).title(title).text1(body).show();
+    let _ = Toast::new(install::toast_app_id())
+        .title(title)
+        .text1(body)
+        .show();
 }
 
 // ---------- rendering ----------
@@ -354,13 +405,16 @@ fn apply(a: &mut App) {
     let now = now_s();
     if let Some(u) = &a.usage {
         let f = &a.flyout;
+        f.set_known(true);
         f.set_five(u.five);
         f.set_week(u.week);
-        f.set_five_reset(format!("Resets in {}", fmt_left(u.five_reset - now)).into());
-        f.set_week_reset(format!("Resets in {}", fmt_left(u.week_reset - now)).into());
+        f.set_five_reset(fmt_left(u.five_reset - now).into());
+        f.set_week_reset(fmt_left(u.week_reset - now).into());
+        f.set_five_at(fmt_local(u.five_reset).into());
+        f.set_week_at(fmt_local(u.week_reset).into());
         f.set_plan(u.plan.clone().into());
         let _ = a.tray.set_tooltip(Some(format!(
-            "5h: {:.0}% Â· resets in {}\nWeek: {:.0}% Â· resets in {}",
+            "5h: {:.0}% · resets in {}\nWeek: {:.0}% · resets in {}",
             u.five,
             fmt_left(u.five_reset - now),
             u.week,
@@ -370,17 +424,12 @@ fn apply(a: &mut App) {
     if let Some(v) = tracked(a) {
         animate_icon(a, v);
     }
-    let msg = if !a.message.is_empty() {
-        a.message.clone()
-    } else if a.usage.as_ref().is_some_and(|u| u.five >= 85.0) {
-        "Close to the 5-hour limit. Use Sonnet for lighter tasks to make it last.".into()
-    } else {
-        String::new()
-    };
+    let (msg, kind) = status_line(a, now);
     a.flyout.set_message(msg.into());
-    a.flyout.set_message_is_error(a.message_is_error);
+    a.flyout.set_message_kind(kind);
+    a.flyout.set_loading(a.fetching);
     let upd = match a.last_ok {
-        None if a.fetching => "Loadingâ€¦".to_string(),
+        None if a.fetching => "Loading…".to_string(),
         None => "Not updated yet".to_string(),
         Some(t) => match t.elapsed().as_secs() {
             0..=59 => "Updated just now".into(),
@@ -402,7 +451,9 @@ fn redraw_icon(a: &mut App) {
     a.icon_light = win::light_taskbar();
     let v = tracked(a);
     a.icon_pct = v;
-    let _ = a.tray.set_icon(Some(tray_icon(v, a.icon_light, &a.settings.look())));
+    let _ = a
+        .tray
+        .set_icon(Some(tray_icon(v, a.icon_light, &a.settings.look())));
 }
 
 /// Moves the tray gauge to `to`, animating from the value currently shown.
@@ -429,22 +480,27 @@ fn animate_icon(a: &mut App, to: f32) {
             return;
         }
     }
-    a.anim_timer.start(TimerMode::Repeated, Duration::from_millis(33), || {
-        with_app(|a| {
-            let t = (a.anim_t0.elapsed().as_secs_f32() / ANIM.as_secs_f32()).min(1.0);
-            let e = 1.0 - (1.0 - t).powi(3); // ease-out cubic
-            let v = a.anim_from + (a.anim_to - a.anim_from) * e;
-            a.icon_pct = Some(v);
-            let _ = a.tray.set_icon(Some(tray_icon(Some(v), a.icon_light, &a.settings.look())));
-            if t >= 1.0 {
-                a.anim_timer.stop();
-            }
+    a.anim_timer
+        .start(TimerMode::Repeated, Duration::from_millis(33), || {
+            with_app(|a| {
+                let t = (a.anim_t0.elapsed().as_secs_f32() / ANIM.as_secs_f32()).min(1.0);
+                let e = 1.0 - (1.0 - t).powi(3); // ease-out cubic
+                let v = a.anim_from + (a.anim_to - a.anim_from) * e;
+                a.icon_pct = Some(v);
+                let _ = a
+                    .tray
+                    .set_icon(Some(tray_icon(Some(v), a.icon_light, &a.settings.look())));
+                if t >= 1.0 {
+                    a.anim_timer.stop();
+                }
+            });
         });
-    });
 }
 
 fn to_image(px: Vec<u8>, size: u32) -> Image {
-    Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&px, size, size))
+    Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+        &px, size, size,
+    ))
 }
 
 fn app_icon_image(size: u32) -> Image {
@@ -460,11 +516,14 @@ fn update_previews(a: &App) {
     let big = (80.0 * sw.window().scale_factor()).round() as u32;
     sw.set_preview_big(to_image(icon::render(big as usize, v, false, &look), big));
     let small = win::small_icon_size() as u32;
-    sw.set_preview_small(to_image(icon::render(small as usize, v, false, &look), small));
+    sw.set_preview_small(to_image(
+        icon::render(small as usize, v, false, &look),
+        small,
+    ));
     let what = ["5-hour", "weekly", "highest"][a.settings.track as usize];
     let cap = match tracked(a) {
         Some(x) => format!("Tray shows {what} usage: {x:.0}%"),
-        None => "Waiting for usage dataâ€¦".into(),
+        None => "Waiting for usage data…".into(),
     };
     sw.set_preview_caption(cap.into());
 }
@@ -491,7 +550,9 @@ fn open_settings() {
             sw.set_app_icon(app_icon_image(64));
             sw.set_version(install::VERSION.into());
             sw.set_auto_update(s.auto_update);
-            sw.on_check_updates(|| { with_app(|a| start_update_check(a, true)); });
+            sw.on_check_updates(|| {
+                with_app(|a| start_update_check(a, true));
+            });
             sync_theme(&sw.global::<Theme>(), s);
             sw.on_changed(settings_changed);
             sw.window().on_close_requested(|| {
@@ -561,50 +622,84 @@ fn settings_changed() {
 // ---------- flyout ----------
 
 fn show_flyout(a: &mut App) {
+    a.flyout.set_open(false);
     a.flyout.show().ok();
     let w = a.flyout.window();
     if let Some(h) = win::hwnd(w) {
         if !a.flyout_styled {
             win::make_tool_window(h);
+            win::round_corners(h);
             a.flyout_styled = true;
         }
-        let (l, t, r, b) = win::work_area();
-        let sz = w.size();
-        let (fw, fh) = (sz.width as i32, sz.height as i32);
-        let m = (12.0 * w.scale_factor()) as i32;
-        let (px, py) = a.click_at.unwrap_or((r, b));
-        // Taskbar edge = side of the work area the click was outside of.
-        let (x, y) = if py >= b {
-            ((px - fw / 2).clamp(l + m, r - fw - m), b - fh - m)
-        } else if py < t {
-            ((px - fw / 2).clamp(l + m, r - fw - m), t + m)
-        } else if px >= r {
-            (r - fw - m, (py - fh / 2).clamp(t + m, b - fh - m))
-        } else if px < l {
-            (l + m, (py - fh / 2).clamp(t + m, b - fh - m))
-        } else {
-            (r - fw - m, b - fh - m)
-        };
-        // Keep it tucked toward the corner on wide screens, like system flyouts.
-        let x = if py >= b || py < t { x.max(r - fw - m - (r - l) / 4).min(r - fw - m) } else { x };
-        w.set_position(PhysicalPosition::new(x, y));
+        position_flyout(a);
         win::focus(h);
     }
     a.shown_at = Some(Instant::now());
+    // Fade/slide the content in on the next frame.
+    Timer::single_shot(Duration::from_millis(16), || {
+        with_app(|a| {
+            // The window may only exist now (first show before the event loop ran).
+            if !a.flyout_styled {
+                if let Some(h) = win::hwnd(a.flyout.window()) {
+                    win::make_tool_window(h);
+                    win::round_corners(h);
+                    a.flyout_styled = true;
+                }
+            }
+            position_flyout(a);
+            a.flyout.set_open(true);
+        });
+    });
     let gap = a.last_fetch.map(|t| t.elapsed()).unwrap_or(Duration::MAX);
     if gap >= OPEN_GAP {
         start_fetch(a);
     }
     apply(a);
-    a.focus_timer.start(TimerMode::Repeated, Duration::from_millis(250), || {
-        with_app(|a| {
-            let Some(h) = win::hwnd(a.flyout.window()) else { return };
-            let settled = a.shown_at.is_some_and(|t| t.elapsed() > Duration::from_millis(400));
-            if settled && !win::is_foreground(h) {
-                hide_flyout(a);
-            }
+    a.focus_timer
+        .start(TimerMode::Repeated, Duration::from_millis(250), || {
+            with_app(|a| {
+                let Some(h) = win::hwnd(a.flyout.window()) else {
+                    return;
+                };
+                let settled = a
+                    .shown_at
+                    .is_some_and(|t| t.elapsed() > Duration::from_millis(400));
+                if settled && !win::is_foreground(h) {
+                    hide_flyout(a);
+                }
+            });
         });
-    });
+}
+
+/// Places the panel next to the tray icon, on whichever edge the taskbar is.
+fn position_flyout(a: &App) {
+    let w = a.flyout.window();
+    let sf = w.scale_factor();
+    // Use the designed size: the real size can still be 0 right after the first show().
+    let sz = slint::LogicalSize::new(360.0, 356.0).to_physical(sf);
+    let (l, t, r, b) = win::work_area();
+    let (fw, fh) = (sz.width as i32, sz.height as i32);
+    let m = (12.0 * sf) as i32;
+    let (px, py) = a.click_at.unwrap_or((r, b));
+    // Taskbar edge = side of the work area the click was outside of.
+    let (x, y) = if py >= b {
+        ((px - fw / 2).clamp(l + m, r - fw - m), b - fh - m)
+    } else if py < t {
+        ((px - fw / 2).clamp(l + m, r - fw - m), t + m)
+    } else if px >= r {
+        (r - fw - m, (py - fh / 2).clamp(t + m, b - fh - m))
+    } else if px < l {
+        (l + m, (py - fh / 2).clamp(t + m, b - fh - m))
+    } else {
+        (r - fw - m, b - fh - m)
+    };
+    // Keep it tucked toward the corner on wide screens, like system flyouts.
+    let x = if py >= b || py < t {
+        x.max(r - fw - m - (r - l) / 4).min(r - fw - m)
+    } else {
+        x
+    };
+    w.set_position(PhysicalPosition::new(x, y));
 }
 
 fn hide_flyout(a: &mut App) {
@@ -617,7 +712,10 @@ fn toggle_flyout() {
     with_app(|a| {
         if a.flyout.window().is_visible() {
             hide_flyout(a);
-        } else if a.hidden_at.is_none_or(|t| t.elapsed() > Duration::from_millis(300)) {
+        } else if a
+            .hidden_at
+            .is_none_or(|t| t.elapsed() > Duration::from_millis(300))
+        {
             // Clicking the tray icon steals focus and auto-hides first; don't reopen then.
             show_flyout(a);
         }
@@ -668,7 +766,12 @@ fn main() {
 
     if has("--uninstall") {
         let quiet = has("--quiet");
-        if quiet || win::ask("Uninstall Usage Tray", "Remove Usage Tray and its settings from this PC?") {
+        if quiet
+            || win::ask(
+                "Uninstall Usage Tray",
+                "Remove Usage Tray and its settings from this PC?",
+            )
+        {
             install::uninstall();
             if !quiet {
                 win::info("Usage Tray", "Usage Tray has been removed.");
@@ -681,7 +784,11 @@ fn main() {
     if has("--install") {
         let ok = install::install(!has("--no-autostart")).is_ok();
         if ok && !has("--no-launch") {
-            install::launch_installed(if has("--updated") { &["--just-updated"] } else { &[] });
+            install::launch_installed(if has("--updated") {
+                &["--just-updated"]
+            } else {
+                &[]
+            });
         }
         std::process::exit(if ok { 0 } else { 1 });
     }
@@ -728,20 +835,32 @@ fn main() {
 
     let menu = Menu::new();
     let refresh = MenuItem::with_id("refresh", "Refresh now", true, None);
-    let settings_item = MenuItem::with_id("settings", "Settingsâ€¦", true, None);
+    let settings_item = MenuItem::with_id("settings", "Settings…", true, None);
     let quit = MenuItem::with_id("quit", "Quit", true, None);
-    menu.append_items(&[&refresh, &settings_item, &PredefinedMenuItem::separator(), &quit]).unwrap();
+    menu.append_items(&[
+        &refresh,
+        &settings_item,
+        &PredefinedMenuItem::separator(),
+        &quit,
+    ])
+    .unwrap();
 
     let tray = TrayIconBuilder::new()
         .with_icon(tray_icon(None, win::light_taskbar(), &settings.look()))
-        .with_tooltip("Claude usage: loadingâ€¦")
+        .with_tooltip("Claude usage: loading…")
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
         .build()
         .unwrap();
 
     TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| {
-        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, position, .. } = e {
+        if let TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            position,
+            ..
+        } = e
+        {
             let at = (position.x as i32, position.y as i32);
             let _ = slint::invoke_from_event_loop(move || {
                 with_app(|a| a.click_at = Some(at));
@@ -785,6 +904,7 @@ fn main() {
             update_status: String::new(),
             update_busy: false,
             update_ready: None,
+            samples: Vec::new(),
             _watcher: start_watcher(),
             icon_pct: None,
             icon_light: win::light_taskbar(),
@@ -801,6 +921,13 @@ fn main() {
     });
     if open_settings_now {
         open_settings();
+    }
+    // Development aid: keep the panel open (no auto-hide) to review its design.
+    if has("--panel-preview") {
+        with_app(|a| {
+            show_flyout(a);
+            a.focus_timer.stop();
+        });
     }
 
     // Windows writes the icon's registry entry shortly after it's added; retry briefly.
@@ -823,7 +950,10 @@ fn main() {
         update_tick(started, &mut last_check.borrow_mut());
     });
     if has("--just-updated") {
-        toast(&format!("Usage Tray updated to {}", install::VERSION), "You're on the latest version.");
+        toast(
+            &format!("Usage Tray updated to {}", install::VERSION),
+            "You're on the latest version.",
+        );
         with_app(|a| a.update_status = format!("Updated to {}.", install::VERSION));
     }
 
@@ -834,8 +964,8 @@ fn main() {
 /// (installed and handed over to the installed copy, or the window was closed);
 /// false to keep running from where it is (portable).
 fn run_installer() -> bool {
-    use std::rc::Rc;
     use std::cell::Cell;
+    use std::rc::Rc;
     let win_ = InstallWindow::new().unwrap();
     win_.set_app_icon(app_icon_image(64));
     let logo = (84.0 * 2.0) as u32;
@@ -925,7 +1055,10 @@ fn start_update_check(a: &mut App, manual: bool) {
                 a.update_busy = false;
                 match result {
                     Ok(None) => set_update_status(a, "You're up to date."),
-                    Ok(Some((v, None))) => set_update_status(a, format!("Version {v} is available. Click Check for updates to install.")),
+                    Ok(Some((v, None))) => set_update_status(
+                        a,
+                        format!("Version {v} is available. Click Check for updates to install."),
+                    ),
                     Ok(Some((v, Some(p)))) => {
                         set_update_status(a, format!("Installing version {v}…"));
                         a.update_ready = Some(p.clone());
@@ -965,4 +1098,114 @@ fn update_tick(started: Instant, last: &mut Option<Instant>) {
             start_update_check(a, false);
         }
     });
+}
+
+// ---------- panel helpers ----------
+
+const WEEKDAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+
+/// "Today 4:30 PM", "Tomorrow 9:00 AM" or "Sat 9:00 AM" in local time.
+fn fmt_local(ts: i64) -> String {
+    if ts <= 0 {
+        return String::new();
+    }
+    let off = win::local_offset_secs();
+    let local = ts + off;
+    let today = (now_s() + off).div_euclid(86400);
+    let day = local.div_euclid(86400);
+    let secs = local.rem_euclid(86400);
+    let (h, m) = (secs / 3600, secs % 3600 / 60);
+    let (h12, ampm) = match h {
+        0 => (12, "AM"),
+        1..=11 => (h, "AM"),
+        12 => (12, "PM"),
+        _ => (h - 12, "PM"),
+    };
+    let when = match day - today {
+        0 => "Today".to_string(),
+        1 => "Tomorrow".to_string(),
+        _ => WEEKDAYS[day.rem_euclid(7) as usize].to_string(),
+    };
+    format!("{when} {h12}:{m:02} {ampm}")
+}
+
+/// Keeps recent 5-hour readings (last hour) to estimate how fast usage is climbing.
+fn record_sample(a: &mut App, five: f32) {
+    if a.samples.last().is_some_and(|&(_, v)| five + 1.0 < v) {
+        a.samples.clear(); // window reset
+    }
+    a.samples.push((Instant::now(), five));
+    a.samples
+        .retain(|(t, _)| t.elapsed() <= Duration::from_secs(3600));
+}
+
+/// Minutes until the 5-hour limit at the recent rate, if usage is climbing.
+fn minutes_to_limit(a: &App, five: f32) -> Option<f32> {
+    let &(t0, v0) = a.samples.first()?;
+    let mins = t0.elapsed().as_secs_f32() / 60.0;
+    if mins < 5.0 || five - v0 < 2.0 {
+        return None;
+    }
+    let rate = (five - v0) / mins; // % per minute
+    Some((100.0 - five) / rate)
+}
+
+/// The line under the gauges: errors first, then warnings, then something useful.
+fn status_line(a: &App, now: i64) -> (String, i32) {
+    if !a.message.is_empty() {
+        return (a.message.clone(), if a.message_is_error { 2 } else { 1 });
+    }
+    let Some(u) = &a.usage else {
+        return ("Getting your usage from Anthropic…".into(), 0);
+    };
+    let left = u.five_reset - now;
+    if u.five >= 100.0 {
+        return (
+            format!("5-hour limit reached. Back in {}.", fmt_left(left)),
+            2,
+        );
+    }
+    if u.week >= 100.0 {
+        return (
+            format!("Weekly limit reached. Resets {}.", fmt_local(u.week_reset)),
+            2,
+        );
+    }
+    if let Some(m) = minutes_to_limit(a, u.five) {
+        if (m * 60.0) < left as f32 {
+            let secs = (m * 60.0) as i64;
+            return (
+                format!(
+                    "At this pace you'll hit the 5-hour limit in about {}.",
+                    fmt_left(secs)
+                ),
+                1,
+            );
+        }
+    }
+    if u.five >= a.settings.crit {
+        return (
+            "Almost at the 5-hour limit. Sonnet or Haiku will make it last longer.".into(),
+            1,
+        );
+    }
+    if u.week >= a.settings.crit {
+        return (
+            format!(
+                "Weekly limit is nearly used up. It resets {}.",
+                fmt_local(u.week_reset)
+            ),
+            1,
+        );
+    }
+    if u.five < 1.0 {
+        return ("Fresh 5-hour window. Nothing used yet.".into(), 0);
+    }
+    (
+        format!(
+            "{:.0}% of your weekly limit left.",
+            (100.0 - u.week).max(0.0)
+        ),
+        0,
+    )
 }

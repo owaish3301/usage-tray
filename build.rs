@@ -9,7 +9,10 @@ fn main() {
             .set("FileDescription", "Usage Tray")
             .set("ProductName", "Usage Tray")
             .set("OriginalFilename", "usage-tray.exe")
-            .set("LegalCopyright", "Usage Tray. Not affiliated with Anthropic.");
+            .set(
+                "LegalCopyright",
+                "Usage Tray. Not affiliated with Anthropic.",
+            );
         res.compile().expect("failed to embed Windows resources");
     }
     println!("cargo:rerun-if-changed=assets/app.ico");

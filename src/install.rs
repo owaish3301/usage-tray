@@ -1,4 +1,4 @@
-﻿//! Per-user install, update and uninstall. No admin rights needed: everything
+//! Per-user install, update and uninstall. No admin rights needed: everything
 //! lives under %LOCALAPPDATA%, the Start menu of the current user and HKCU.
 
 use crate::win;
@@ -29,11 +29,18 @@ pub fn installed_exe() -> PathBuf {
 }
 
 fn shortcut_path() -> PathBuf {
-    env_path("APPDATA").join(r"Microsoft\Windows\Start Menu\Programs").join(format!("{APP_NAME}.lnk"))
+    env_path("APPDATA")
+        .join(r"Microsoft\Windows\Start Menu\Programs")
+        .join(format!("{APP_NAME}.lnk"))
 }
 
 fn same_file(a: &Path, b: &Path) -> bool {
-    let norm = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().to_lowercase();
+    let norm = |p: &Path| {
+        std::fs::canonicalize(p)
+            .unwrap_or_else(|_| p.to_path_buf())
+            .to_string_lossy()
+            .to_lowercase()
+    };
     norm(a) == norm(b)
 }
 
@@ -42,13 +49,19 @@ pub fn is_installed() -> bool {
 }
 
 pub fn running_from_install_dir() -> bool {
-    std::env::current_exe().map(|e| same_file(&e, &installed_exe())).unwrap_or(false)
+    std::env::current_exe()
+        .map(|e| same_file(&e, &installed_exe()))
+        .unwrap_or(false)
 }
 
 /// The app ID to send notifications under: ours once registered, otherwise a
 /// built-in one so toasts still appear when running without installing.
 pub fn toast_app_id() -> &'static str {
-    if win::reg_key_exists(APPID_KEY) { APP_ID } else { tauri_winrt_notification::Toast::POWERSHELL_APP_ID }
+    if win::reg_key_exists(APPID_KEY) {
+        APP_ID
+    } else {
+        tauri_winrt_notification::Toast::POWERSHELL_APP_ID
+    }
 }
 
 /// Stops a running instance (if any) and waits for it to exit.
@@ -105,11 +118,21 @@ pub fn install(start_with_windows: bool) -> Result<PathBuf, String> {
     win::reg_set_sz(UNINSTALL_KEY, "Publisher", APP_NAME);
     win::reg_set_sz(UNINSTALL_KEY, "DisplayIcon", &format!("{exe_s},0"));
     win::reg_set_sz(UNINSTALL_KEY, "InstallLocation", &dir.to_string_lossy());
-    win::reg_set_sz(UNINSTALL_KEY, "UninstallString", &format!("\"{exe_s}\" --uninstall"));
-    win::reg_set_sz(UNINSTALL_KEY, "QuietUninstallString", &format!("\"{exe_s}\" --uninstall --quiet"));
+    win::reg_set_sz(
+        UNINSTALL_KEY,
+        "UninstallString",
+        &format!("\"{exe_s}\" --uninstall"),
+    );
+    win::reg_set_sz(
+        UNINSTALL_KEY,
+        "QuietUninstallString",
+        &format!("\"{exe_s}\" --uninstall --quiet"),
+    );
     win::reg_set_dword(UNINSTALL_KEY, "NoModify", 1);
     win::reg_set_dword(UNINSTALL_KEY, "NoRepair", 1);
-    let kb = std::fs::metadata(&exe).map(|m| (m.len() / 1024) as u32).unwrap_or(0);
+    let kb = std::fs::metadata(&exe)
+        .map(|m| (m.len() / 1024) as u32)
+        .unwrap_or(0);
     win::reg_set_dword(UNINSTALL_KEY, "EstimatedSize", kb);
 
     win::set_autostart_path(start_with_windows, &exe);
@@ -125,14 +148,24 @@ fn create_shortcut(exe: &Path) {
         dir = q(exe.parent().unwrap_or(Path::new("."))),
     );
     let _ = Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script])
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &script,
+        ])
         .creation_flags(CREATE_NO_WINDOW)
         .status();
 }
 
 /// Starts the installed copy and returns immediately.
 pub fn launch_installed(extra: &[&str]) {
-    let _ = Command::new(installed_exe()).args(extra).creation_flags(DETACHED_PROCESS).spawn();
+    let _ = Command::new(installed_exe())
+        .args(extra)
+        .creation_flags(DETACHED_PROCESS)
+        .spawn();
 }
 
 /// Removes everything the app created for this user.
@@ -155,7 +188,10 @@ pub fn uninstall() {
         const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
         // cmd.exe has its own quoting rules: pass the line verbatim (/S strips the outer quotes).
         let spawn = |flags: u32| {
-            Command::new("cmd.exe").raw_arg(format!("/S /C \"{cmd}\"")).creation_flags(flags).spawn()
+            Command::new("cmd.exe")
+                .raw_arg(format!("/S /C \"{cmd}\""))
+                .creation_flags(flags)
+                .spawn()
         };
         if spawn(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB).is_err() {
             let _ = spawn(CREATE_NO_WINDOW);

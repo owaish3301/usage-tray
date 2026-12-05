@@ -17,7 +17,12 @@ pub struct Look {
 
 impl Default for Look {
     fn default() -> Self {
-        Look { style: 0, palette: 0, warn: 70.0, crit: 90.0 }
+        Look {
+            style: 0,
+            palette: 0,
+            warn: 70.0,
+            crit: 90.0,
+        }
     }
 }
 
@@ -49,7 +54,11 @@ fn gauge_color(p: f32, look: &Look, light: bool) -> [f32; 3] {
         let (a, ca) = w[0];
         let (b, cb) = w[1];
         if p <= b {
-            let t = if b > a { ((p - a) / (b - a)).clamp(0.0, 1.0) } else { 1.0 };
+            let t = if b > a {
+                ((p - a) / (b - a)).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
             let t = t * t * (3.0 - 2.0 * t);
             return [0, 1, 2].map(|i| ca[i] + (cb[i] - ca[i]) * t);
         }
@@ -70,7 +79,11 @@ pub fn render(size: usize, pct: Option<f32>, light: bool, look: &Look) -> Vec<u8
     let p = pct.unwrap_or(0.0).clamp(0.0, 100.0) / 100.0;
     let arc_end = p * TAU;
     let col = gauge_color(pct.unwrap_or(0.0), look, light);
-    let (track_rgb, track_a) = if light { ([0.0, 0.0, 0.0], 0.16) } else { ([255.0, 255.0, 255.0], 0.20) };
+    let (track_rgb, track_a) = if light {
+        ([0.0, 0.0, 0.0], 0.16)
+    } else {
+        ([255.0, 255.0, 255.0], 0.20)
+    };
     let text_rgb: [f32; 3] = if light { [0x1a as f32; 3] } else { [255.0; 3] };
 
     // cap centers
@@ -93,7 +106,9 @@ pub fn render(size: usize, pct: Option<f32>, light: bool, look: &Look) -> Vec<u8
                     if ang < 0.0 {
                         ang += TAU;
                     }
-                    let near = |cx: f32, cy: f32| (px - cx).powi(2) + (py - cy).powi(2) <= (thick / 2.0).powi(2);
+                    let near = |cx: f32, cy: f32| {
+                        (px - cx).powi(2) + (py - cy).powi(2) <= (thick / 2.0).powi(2)
+                    };
                     let on_arc = p > 0.0
                         && ((in_band && ang <= arc_end) || near(c0x, c0y) || near(c1x, c1y));
                     if on_arc {
@@ -124,7 +139,9 @@ pub fn render(size: usize, pct: Option<f32>, light: bool, look: &Look) -> Vec<u8
     };
     let inner = 2.0 * (r_mid - thick / 2.0);
     let digits = label.chars().count();
-    let target_h = (inner * if digits >= 3 { 0.44 } else { 0.56 }).round().max(5.0) as i32;
+    let target_h = (inner * if digits >= 3 { 0.44 } else { 0.56 })
+        .round()
+        .max(5.0) as i32;
     let max_w = (inner * 0.84) as i32;
     if let Some((mask, mw, mh)) = text_mask(&label, target_h, max_w) {
         let ox = ((size as i32 - mw as i32) as f32 / 2.0).round() as i32;
@@ -186,7 +203,10 @@ fn render_badge(size: usize, pct: Option<f32>, light: bool, look: &Look) -> Vec<
                     let py = y as f32 + (sy as f32 + 0.5) / SS as f32;
                     let cx = px.clamp(pad + r, s - pad - r);
                     let cy = py.clamp(pad + r, s - pad - r);
-                    if px >= pad && px <= s - pad && py >= pad && py <= s - pad
+                    if px >= pad
+                        && px <= s - pad
+                        && py >= pad
+                        && py <= s - pad
                         && (px - cx).powi(2) + (py - cy).powi(2) <= r * r
                     {
                         cov += 1.0;
@@ -207,7 +227,9 @@ fn render_badge(size: usize, pct: Option<f32>, light: bool, look: &Look) -> Vec<
     };
     let digits = label.chars().count();
     let inner = s - 2.0 * pad;
-    let target_h = (inner * if digits >= 3 { 0.42 } else { 0.58 }).round().max(5.0) as i32;
+    let target_h = (inner * if digits >= 3 { 0.42 } else { 0.58 })
+        .round()
+        .max(5.0) as i32;
     let max_w = (inner * 0.86) as i32;
     if let Some((mask, mw, mh)) = text_mask(&label, target_h, max_w) {
         let ox = ((size as i32 - mw as i32) as f32 / 2.0).round() as i32;
@@ -270,15 +292,37 @@ fn raster(text: &str, em: i32) -> Option<(Vec<f32>, usize, usize)> {
         }
         let old_bmp = SelectObject(dc, bmp as _);
         let font = CreateFontW(
-            -em, 0, 0, 0, FW_BOLD as _, 0, 0, 0,
-            DEFAULT_CHARSET as _, OUT_DEFAULT_PRECIS as _, CLIP_DEFAULT_PRECIS as _,
-            ANTIALIASED_QUALITY as _, DEFAULT_PITCH as _, face.as_ptr(),
+            -em,
+            0,
+            0,
+            0,
+            FW_BOLD as _,
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET as _,
+            OUT_DEFAULT_PRECIS as _,
+            CLIP_DEFAULT_PRECIS as _,
+            ANTIALIASED_QUALITY as _,
+            DEFAULT_PITCH as _,
+            face.as_ptr(),
         );
         let old_font = SelectObject(dc, font as _);
         SetTextColor(dc, 0x00FF_FFFF);
         SetBkMode(dc, TRANSPARENT as _);
-        let mut rc = RECT { left: 0, top: 0, right: cw, bottom: ch };
-        DrawTextW(dc, wide.as_ptr(), wide.len() as i32, &mut rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        let mut rc = RECT {
+            left: 0,
+            top: 0,
+            right: cw,
+            bottom: ch,
+        };
+        DrawTextW(
+            dc,
+            wide.as_ptr(),
+            wide.len() as i32,
+            &mut rc,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+        );
         GdiFlush();
         let buf = std::slice::from_raw_parts(bits as *const u8, (cw * ch * 4) as usize);
         let alpha: Vec<f32> = (0..(cw * ch) as usize)
@@ -323,17 +367,38 @@ fn raster(text: &str, em: i32) -> Option<(Vec<f32>, usize, usize)> {
 /// Writes a preview sheet (BMP) of icons at several sizes, values and themes.
 pub fn dump_preview(path: &str) {
     let sizes = [16usize, 20, 24, 32];
-    let vals = [None, Some(8.0), Some(42.0), Some(68.0), Some(81.0), Some(95.0), Some(100.0)];
+    let vals = [
+        None,
+        Some(8.0),
+        Some(42.0),
+        Some(68.0),
+        Some(81.0),
+        Some(95.0),
+        Some(100.0),
+    ];
     let zoom = 6usize;
     let cell = 32 * zoom + 12;
     let w = cell * vals.len();
     let h = cell * sizes.len() * 2;
     let mut img = vec![0u8; w * h * 4];
     for (ti, light) in [false, true].into_iter().enumerate() {
-        let bg: [u8; 3] = if light { [0xee, 0xee, 0xee] } else { [0x1c, 0x1c, 0x1c] };
+        let bg: [u8; 3] = if light {
+            [0xee, 0xee, 0xee]
+        } else {
+            [0x1c, 0x1c, 0x1c]
+        };
         for (si, &sz) in sizes.iter().enumerate() {
             for (vi, v) in vals.iter().enumerate() {
-                let ic = render(sz, *v, light, &Look { style: (si % 3) as u8, palette: ti as u8 * 1, ..Look::default() });
+                let ic = render(
+                    sz,
+                    *v,
+                    light,
+                    &Look {
+                        style: (si % 3) as u8,
+                        palette: ti as u8 * 1,
+                        ..Look::default()
+                    },
+                );
                 let (cx, cy) = (vi * cell, (ti * sizes.len() + si) * cell);
                 for y in 0..cell {
                     for x in 0..cell {
@@ -404,7 +469,10 @@ pub fn app_icon(size: usize) -> Vec<u8> {
                     let py = y as f32 + (sy as f32 + 0.5) / SS as f32;
                     let cx = px.clamp(pad + r_tile, s - pad - r_tile);
                     let cy = py.clamp(pad + r_tile, s - pad - r_tile);
-                    let in_tile = px >= pad && px <= s - pad && py >= pad && py <= s - pad
+                    let in_tile = px >= pad
+                        && px <= s - pad
+                        && py >= pad
+                        && py <= s - pad
                         && (px - cx).powi(2) + (py - cy).powi(2) <= r_tile * r_tile;
                     if !in_tile {
                         continue;
@@ -416,11 +484,17 @@ pub fn app_icon(size: usize) -> Vec<u8> {
                     if ang < 0.0 {
                         ang += TAU;
                     }
-                    let near = |qx: f32, qy: f32| (px - qx).powi(2) + (py - qy).powi(2) <= (thick / 2.0).powi(2);
+                    let near = |qx: f32, qy: f32| {
+                        (px - qx).powi(2) + (py - qy).powi(2) <= (thick / 2.0).powi(2)
+                    };
                     if (in_band && ang <= arc_end) || near(c0x, c0y) || near(c1x, c1y) {
                         arc += 1.0;
                         // the start cap sits just left of the top (angle near 2π): keep it at the start color
-                        arc_t += if ang > arc_end { if ang > TAU - 1.0 { 0.0 } else { 1.0 } } else { ang / arc_end };
+                        arc_t += if ang > arc_end {
+                            if ang > TAU - 1.0 { 0.0 } else { 1.0 }
+                        } else {
+                            ang / arc_end
+                        };
                     } else if in_band {
                         track += 1.0;
                     }
@@ -491,4 +565,3 @@ pub fn app_ico_bytes() -> Vec<u8> {
     }
     f
 }
-
