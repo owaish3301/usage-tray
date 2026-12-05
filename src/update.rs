@@ -61,6 +61,7 @@ pub fn check() -> Result<Option<Release>, String> {
     if !is_newer(tag, VERSION) {
         return Ok(None);
     }
+    crate::log::line(format!("update: found {tag}"));
     let assets = v["assets"].as_array().cloned().unwrap_or_default();
     let find = |pred: &dyn Fn(&str) -> bool| {
         assets.iter().find_map(|a| {
@@ -102,15 +103,24 @@ pub fn download(rel: &Release) -> Result<PathBuf, String> {
         .map(|b| format!("{b:02x}"))
         .collect();
     if actual != expected {
+        crate::log::line(format!(
+            "update: checksum MISMATCH for {} (expected {expected}, got {actual})",
+            rel.exe_name
+        ));
         return Err("Downloaded update failed verification and was discarded.".into());
     }
     let path = std::env::temp_dir().join(format!("usage-tray-update-{}.exe", rel.version));
     std::fs::write(&path, bytes).map_err(|e| format!("Couldn't save the update: {e}"))?;
+    crate::log::line(format!(
+        "update: downloaded and verified {}",
+        path.display()
+    ));
     Ok(path)
 }
 
 /// Starts the verified update. It closes this instance, installs itself and relaunches.
 pub fn apply(path: &PathBuf, autostart: bool) -> Result<(), String> {
+    crate::log::line(format!("update: starting {}", path.display()));
     const DETACHED_PROCESS: u32 = 0x0000_0008;
     const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
     let mut args = vec!["--install", "--updated"];

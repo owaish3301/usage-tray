@@ -66,13 +66,19 @@ pub fn toast_app_id() -> &'static str {
 
 /// Stops a running instance (if any) and waits for it to exit.
 fn stop_running_instance() {
+    if !win::instance_running() {
+        return;
+    }
+    crate::log::line("asking the running instance to quit");
     win::signal_quit();
     for _ in 0..40 {
         if !win::instance_running() {
+            crate::log::line("running instance exited");
             return;
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+    crate::log::line("WARNING: running instance did not exit within 4s");
 }
 
 /// Installs (or updates) the current executable for this user. Returns the installed exe path.
@@ -80,6 +86,11 @@ pub fn install(start_with_windows: bool) -> Result<PathBuf, String> {
     let src = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = install_dir();
     let exe = installed_exe();
+    crate::log::line(format!(
+        "install: from {} to {} (start with Windows: {start_with_windows})",
+        src.display(),
+        exe.display()
+    ));
     stop_running_instance();
     std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
 
@@ -99,6 +110,7 @@ pub fn install(start_with_windows: bool) -> Result<PathBuf, String> {
         }
     }
     if !copied {
+        crate::log::line(format!("install FAILED: copy error: {last_err}"));
         return Err(format!("Couldn't copy the app: {last_err}"));
     }
 
@@ -136,6 +148,10 @@ pub fn install(start_with_windows: bool) -> Result<PathBuf, String> {
     win::reg_set_dword(UNINSTALL_KEY, "EstimatedSize", kb);
 
     win::set_autostart_path(start_with_windows, &exe);
+    crate::log::line(format!(
+        "install: done (shortcut present: {})",
+        shortcut_path().exists()
+    ));
     Ok(exe)
 }
 
@@ -162,14 +178,24 @@ fn create_shortcut(exe: &Path) {
 
 /// Starts the installed copy and returns immediately.
 pub fn launch_installed(extra: &[&str]) {
-    let _ = Command::new(installed_exe())
+    let r = Command::new(installed_exe())
         .args(extra)
         .creation_flags(DETACHED_PROCESS)
         .spawn();
+    crate::log::line(format!(
+        "launch installed copy {extra:?}: {}",
+        if r.is_ok() { "ok" } else { "FAILED" }
+    ));
 }
 
 /// Removes everything the app created for this user.
 pub fn uninstall() {
+    crate::log::line(format!(
+        "uninstall: started by {}",
+        std::env::current_exe()
+            .map(|e| e.display().to_string())
+            .unwrap_or_default()
+    ));
     stop_running_instance();
     win::set_autostart_path(false, &installed_exe());
     win::reg_delete_tree(APPID_KEY);
@@ -196,7 +222,11 @@ pub fn uninstall() {
         if spawn(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB).is_err() {
             let _ = spawn(CREATE_NO_WINDOW);
         }
+        crate::log::line(format!("uninstall: scheduled removal of {d} after exit"));
     } else {
-        let _ = std::fs::remove_dir_all(&dir);
+        let r = std::fs::remove_dir_all(&dir);
+        crate::log::line(format!("uninstall: removed {}: {r:?}", dir.display()));
     }
+    // Last step: the log goes too, so nothing is left behind.
+    crate::log::remove();
 }

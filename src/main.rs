@@ -14,6 +14,7 @@ use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, 
 
 mod icon;
 mod install;
+mod log;
 mod update;
 mod win;
 
@@ -764,6 +765,23 @@ fn main() {
     let open_settings_now = args.iter().any(|a| a == "--settings");
     let has = |f: &str| args.iter().any(|a| a == f);
 
+    log::line(format!(
+        "start: {} {:?}",
+        std::env::current_exe()
+            .map(|e| e.display().to_string())
+            .unwrap_or_default(),
+        &args[1..]
+    ));
+    // Integrity check for the "install folder vanished" case seen once in testing.
+    if win::reg_key_exists(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\UsageTray")
+        && !install::is_installed()
+    {
+        log::line(format!(
+            "WARNING: Installed apps entry exists but {} is missing",
+            install::installed_exe().display()
+        ));
+    }
+
     if has("--uninstall") {
         let quiet = has("--quiet");
         if quiet
@@ -812,6 +830,7 @@ fn main() {
     });
     // The installer/uninstaller asks us to exit before replacing or removing files.
     win::listen_quit(|| {
+        log::line("quit requested by another process");
         let _ = slint::invoke_from_event_loop(|| {
             let _ = slint::quit_event_loop();
         });
@@ -958,6 +977,7 @@ fn main() {
     }
 
     slint::run_event_loop_until_quit().unwrap();
+    log::line("exit");
 }
 
 /// Shows the install/update window. Returns true if the app should exit afterwards

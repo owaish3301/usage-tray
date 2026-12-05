@@ -1,0 +1,68 @@
+# Builds the app and publishes a GitHub release when a tag like v1.2.0 is pushed.
+# Installed copies pick the release up through the auto-updater.
+#
+# Manual run (Actions tab > Release > Run workflow) only builds and uploads the
+# files as a workflow artifact, so it can be tested without updating anyone.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Read version
+        id: ver
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$v") {
+            throw "Tag $env:GITHUB_REF_NAME does not match Cargo.toml version $v"
+          }
+
+      - name: Test
+        run: cargo test --release
+
+      - name: Build
+        run: cargo build --release
+
+      - name: Package
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          New-Item -ItemType Directory -Force release | Out-Null
+          $name = "UsageTray-$v.exe"
+          Copy-Item target\release\usage-tray.exe "release\$name"
+          $hash = (Get-FileHash "release\$name" -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD\release\SHA256SUMS.txt", "$hash  $name")
+          "{0:N1} MB, sha256 {1}" -f ((Get-Item "release\$name").Length / 1MB), $hash
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UsageTray-${{ steps.ver.outputs.version }}
+          path: release/*
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $notes = "release-notes\v$v.md"
+          $ghArgs = @("release\UsageTray-$v.exe", "release\SHA256SUMS.txt", "--title", "Usage Tray $v")
+          if (Test-Path $notes) { $ghArgs += @("--notes-file", $notes) } else { $ghArgs += "--generate-notes" }
+          gh release create "v$v" @args

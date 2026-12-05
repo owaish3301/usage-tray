@@ -1,7 +1,11 @@
-﻿# Builds the app and publishes a GitHub release that installed copies auto-update to.
+# Builds the app and publishes a GitHub release that installed copies auto-update to.
 # Usage: .\scripts\release.ps1            (uses the version in Cargo.toml)
 #        .\scripts\release.ps1 -Notes "What changed"
-param([string]$Notes = "")
+#        .\scripts\release.ps1 -NotesFile notes.md
+# Without notes, release-notes\v<version>.md is used if it exists.
+# Without notes, release-notes<version>.md is used if it exists.
+# Pushing a tag v<version> also publishes a release through GitHub Actions.
+param([string]$Notes = "", [string]$NotesFile = "")
 # Native tools write progress to stderr; rely on exit codes instead of stopping on it.
 $ErrorActionPreference = "Continue"
 Set-Location (Split-Path $PSScriptRoot -Parent)
@@ -21,8 +25,23 @@ $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
 $sums = Join-Path release "SHA256SUMS.txt"
 "$hash  $exeName" | Set-Content $sums -Encoding ascii -NoNewline
 
-if (-not $Notes) { $Notes = "Usage Tray $version" }
-gh release create $tag $exe $sums --title "Usage Tray $version" --notes $Notes
+# Notes always go to gh through a file, so quotes and newlines survive.
+if (-not $NotesFile) {
+    $default = "release-notes\$tag.md"
+    if ($Notes) {
+        $NotesFile = Join-Path release "notes.md"
+        [IO.File]::WriteAllText((Resolve-Path release).Path + "
+otes.md", $Notes)
+    } elseif (Test-Path $default) {
+        $NotesFile = $default
+    } else {
+        $NotesFile = Join-Path release "notes.md"
+        [IO.File]::WriteAllText((Resolve-Path release).Path + "
+otes.md", "Usage Tray $version")
+    }
+}
+if (-not (Test-Path $NotesFile)) { throw "notes file not found: $NotesFile" }
+gh release create $tag $exe $sums --title "Usage Tray $version" --notes-file $NotesFile
 if ($LASTEXITCODE -ne 0) { throw "release failed" }
 Write-Host "Published $tag ($exeName, sha256 $hash)"
 
