@@ -13,6 +13,7 @@ use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 mod icon;
+mod auth;
 mod install;
 mod log;
 mod update;
@@ -248,7 +249,8 @@ fn home() -> PathBuf {
 }
 
 fn fetch() -> FetchResult {
-    let Ok(raw) = std::fs::read_to_string(home().join(".claude").join(".credentials.json")) else {
+    let cred_path = home().join(".claude").join(".credentials.json");
+    let Ok(raw) = std::fs::read_to_string(&cred_path) else {
         return FetchResult::Err(
             "Claude Code sign-in not found. Sign in to Claude Code first.".into(),
         );
@@ -260,9 +262,13 @@ fn fetch() -> FetchResult {
     let Some(token) = o["accessToken"].as_str() else {
         return FetchResult::Err("Claude Code sign-in not found.".into());
     };
+    let mut token = token.to_string();
     if let Some(exp) = o["expiresAt"].as_i64() {
         if exp / 1000 < now_s() {
-            return FetchResult::Expired;
+            match auth::refresh(&cred_path) {
+                Ok(t) => token = t,
+                Err(_) => return FetchResult::Expired,
+            }
         }
     }
     let plan = o["subscriptionType"]
