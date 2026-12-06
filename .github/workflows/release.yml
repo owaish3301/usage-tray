@@ -65,4 +65,4 @@ jobs:
           $notes = "release-notes\v$v.md"
           $ghArgs = @("release\UsageTray-$v.exe", "release\SHA256SUMS.txt", "--title", "Usage Tray $v")
           if (Test-Path $notes) { $ghArgs += @("--notes-file", $notes) } else { $ghArgs += "--generate-notes" }
-          gh release create "v$v" @args
+          gh release create "v$v" @ghArgs
